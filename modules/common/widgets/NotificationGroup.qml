@@ -73,6 +73,14 @@ MouseArea { // Notification group area
             easing.bezierCurve: Appearance.animation?.elementMoveFast?.bezierCurve ?? [0.2, 0, 0, 1, 1, 1]
         }
         onFinished: () => {
+            // KWin port: one batched discard for sidebar groups. Per-id discards rewrite
+            // the history file and regroup once per notification, which froze the bar
+            // (and its keyboard grab) for seconds on 25+ item groups.
+            if (!root.popup && root.notificationGroup?.appName !== undefined) {
+                const appName = root.notificationGroup.appName;
+                Qt.callLater(() => Notifications.discardNotificationsForApp(appName));
+                return;
+            }
             root.notifications.forEach((notif) => {
                 Qt.callLater(() => {
                     Notifications.discardNotification(notif.notificationId);

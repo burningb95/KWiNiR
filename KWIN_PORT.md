@@ -219,6 +219,11 @@ when the name is already owned, so the bar only has to register **first**:
   sweeper clears every app). Hidden on popups/toasts. Patch: `NotificationGroup.qml`
   (`clearGroupButton`, reuses the expand button's colours; calls the existing
   `destroyWithAnimation()`).
+  The group dismiss (button and swipe) now ends in one batched
+  `Notifications.discardNotificationsForApp()` for sidebar groups. Upstream discarded
+  per id, which rewrites the history file, regroups and rebuilds the expanded list once per
+  notification. That's quadratic: a 186-item group froze the bar, and with it the sidebar's
+  keyboard grab, for ~30 s (sandbox, 180 items: 5.5 s → <0.05 s). Popups keep per-id.
 
 ## Softer active controls (2026-09-23)
 
