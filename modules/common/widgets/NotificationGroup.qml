@@ -313,7 +313,7 @@ MouseArea { // Notification group area
                     RowLayout {
                         id: topTextRow
                         anchors.left: parent.left
-                        anchors.right: expandButton.left
+                        anchors.right: clearGroupButton.visible ? clearGroupButton.left : expandButton.left
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 5
                         StyledText {
@@ -344,6 +344,32 @@ MouseArea { // Notification group area
                                 enabled: Appearance.animationsEnabled
                                 ColorAnimation { duration: Appearance.animation.elementMoveFast.duration; easing.type: Appearance.animation.elementMoveFast.type; easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve }
                             }
+                        }
+                    }
+                    // KWin port: clear just this app's group from an expanded sidebar group
+                    // (swipe is off while expanded, and "clear all" sweeps every app).
+                    RippleButton {
+                        id: clearGroupButton
+                        visible: root.expanded && root.multipleNotifications && !root.popup
+                        anchors.right: expandButton.left
+                        anchors.rightMargin: 4
+                        anchors.verticalCenter: parent.verticalCenter
+                        implicitHeight: expandButton.implicitHeight
+                        implicitWidth: 30
+                        buttonRadius: expandButton.buttonRadius
+                        colBackground: expandButton.colBackground
+                        colBackgroundHover: expandButton.colBackgroundHover
+                        colRipple: expandButton.colRipple
+                        onClicked: root.destroyWithAnimation()
+                        contentItem: MaterialSymbol {
+                            anchors.centerIn: parent
+                            horizontalAlignment: Text.AlignHCenter
+                            text: "delete_sweep"
+                            iconSize: expandButton.iconSize
+                            color: Appearance.zzzEverywhere ? Appearance.zzz.ink : Appearance.colors.colOnLayer2
+                        }
+                        StyledToolTip {
+                            text: Translation.tr("Clear %1 notifications").arg(root.notificationCount)
                         }
                     }
                     NotificationGroupExpandButton {

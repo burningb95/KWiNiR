@@ -213,6 +213,12 @@ when the name is already owned, so the bar only has to register **first**:
 - Stop/start with `systemctl --user stop|start pillbar`. If the bar is stopped while
   Plasma runs, Plasma *could* reclaim the name (it didn't in testing); restarting
   plasmashell hands it back.
+- **Clear one group (2026-10-30):** an expanded multi-notification group in the right
+  sidebar gets a sweeper button beside its count/chevron that discards just that app's
+  notifications (swipe-to-dismiss is off while a group is expanded, and the footer
+  sweeper clears every app). Hidden on popups/toasts. Patch: `NotificationGroup.qml`
+  (`clearGroupButton`, reuses the expand button's colours; calls the existing
+  `destroyWithAnimation()`).
 
 ## Softer active controls (2026-09-23)
 
