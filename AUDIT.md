@@ -56,15 +56,15 @@ sidebar were starting at login); Latte's Meta+Comma binding cleared by you.
 | # | What | Recommendation |
 |---|---|---|
 | 4 | sidebars keep ~250 MB resident after first open (upstream "resume where you left off") | **Leave** unless memory matters to you; unloading on close would make each open slower and lose scroll/tab state |
-| 5 | browser preset in settings also runs `xdg-settings set default-web-browser` | **Remove** the xdg-settings call — it changes a system default from a bar setting |
-| 6 | the settings window registers a second notification server that takes over if the bar dies while settings is open | **Fix**: don't start the server in the settings process (only matters if the bar crashes with settings open) |
-| 8 | upstream `pkill -f "nmcli monitor"` at start kills any matching process (it killed the audit's own shell) | **Remove** — #7 made it unnecessary |
+| 5 | browser preset in settings also runs `xdg-settings set default-web-browser` | **fixed 2026-12-29**: removed; only the browser slot did it |
+| 6 | the settings window registers a second notification server that takes over if the bar dies while settings is open | **fixed 2026-12-29**: the settings process no longer creates the server |
+| 8 | upstream `pkill -f "nmcli monitor"` at start kills any matching process (it killed the audit's own shell) | **fixed 2026-12-29**: removed; a staging or sandbox bar also killed the live one's monitor |
 | 9 | your `avatar.svg` has malformed path data (2 warnings per start; renders fine) | **Clean** the SVG (your file — I'd only touch it with your OK) |
-| 17 | a non-numeric night-light temperature becomes 1000 K (very red) | **Fall back to 6000 K/default** when the value is invalid |
+| 17 | a non-numeric night-light temperature becomes 1000 K (very red) | **fixed 2026-12-29**: below 1000 K means the default (text already did) |
 | 22 | the pill's breathing animation repaints 12×/s under fullscreen windows too | **Pause** it while game mode/fullscreen is active (nothing visible changes) — optional |
 | 36 | hotspot password is iNiR's public default | **Set your own** before ever using the hotspot |
 | 37 | `~/.config/pillbar` config + backups are world-readable | **`chmod 600`** them (outside the repo) |
-| 40 | IP-location fallback `ip-api.com` is plain HTTP (unused with your manual city) | **Drop** it; ipwho.is (HTTPS) is already a fallback |
+| 40 | IP-location fallback `ip-api.com` is plain HTTP (unused with your manual city) | **fixed 2026-12-29**: dropped; ipwho.is over HTTPS is the only lookup and now gives the country code |
 | 3 | 11 IPC targets register only once their service loads | **Leave** — waking them would start iNiR's Autostart and self-updater |
 
 ### Not verified (and why)
@@ -240,10 +240,10 @@ needs approval.
 | 2 | L | services/YtMusic.qml:2043, services/WebWallpaper.qml:75, services/Brightness.qml:512, modules/common/Directories.qml:78,107,108 | other fixed `/tmp` paths (mpv socket, pid file, screenshots, images, cliphist decode — private data readable by other users; startup `rm -rf` followed symlinked parents) | fixed `3613554` (verified: live bar writes nothing under `/tmp/quickshell`) |
 | 3 | L | services/GlobalActions.qml, other lazy singletons | IPC targets only exist after the singleton is created. 11 lazy at start: ai, appCatalog, autostart, cliphistService, packageSearch, dev, globalActions, minimize, shellUpdate, voiceSearch, widgetpower — none bound to a hotkey | needs approval — recommend **leave**: waking them would start iNiR's Autostart and ShellUpdates services |
 | 4 | I | shell.qml / sidebars | sidebars keep ~250 MB resident after first open (upstream "resume where you left off") | needs approval |
-| 5 | L | services/AppLauncher.qml:199 | browser preset in settings also runs `xdg-settings set default-web-browser` (system setting) | needs approval |
-| 6 | L | settings process | Quick page instantiates the notification server in the settings process, which retries registration if the bar's server disappears | open |
+| 5 | L | services/AppLauncher.qml:199 | browser preset in settings also runs `xdg-settings set default-web-browser` (system setting) | **fixed 2026-12-29**: removed; only the browser slot did it |
+| 6 | L | settings process | Quick page instantiates the notification server in the settings process, which retries registration if the bar's server disappears | **fixed 2026-12-29**: the settings process no longer creates the server |
 | 7 | M | shell.qml, services/KWinService.qml, Hyprsunset.qml, Network.qml, deferred/CavaService.qml | long-running children (clipboard watcher, 2× gdbus monitor, nmcli monitor, cava) orphaned when the bar is killed/crashes — 48 monitors + 6 clipboard watchers had piled up; orphaned watchers kept recording clipboard history after it was switched off | fixed `6ef15c1` (setpriv --pdeathsig) |
-| 8 | L | services/Network.qml:227 | upstream runs `pkill -f "nmcli monitor"` at start to clear its own orphans — also kills any `nmcli monitor` the user runs elsewhere; unnecessary now (#7). **Seen in practice 2026-09-24:** it matches any command line containing that text and killed the audit's own shell during a promote | needs approval (remove) |
+| 8 | L | services/Network.qml:227 | upstream runs `pkill -f "nmcli monitor"` at start to clear its own orphans — also kills any `nmcli monitor` the user runs elsewhere; unnecessary now (#7). **Seen in practice 2026-09-24:** it matches any command line containing that text and killed the audit's own shell during a promote | **fixed 2026-12-29**: removed; a staging or sandbox bar also killed the live one's monitor |
 | 9 | I | ~/.config/pillbar/avatar.svg (user file) | 2× "qt.svg: Invalid path data" per load; renders fine | needs approval (clean the SVG) |
 | 10 | L | modules/common/Directories.qml:73 | optional AccountsService avatar watcher logged "does not exist" every start | fixed `5cf6878` |
 | 11 | L | services/CustomWidgets.qml:44 | Monitors page ran the unshipped scan-widgets.sh ("Process failed to start") | fixed `3116dcd` |
@@ -251,7 +251,7 @@ needs approval.
 | 14 | M | services/Network.qml:238 | nmcli monitor restarted instantly on exit; with an nmcli that fails at once it respawned ~250×/s (staging, fake failing nmcli: 2957 launches in 12 s → 10 after) | fixed `f5daecc` (1 s delay) |
 | 15 | M | services/YtMusic.qml:106 | `onAudioQualityChanged` wrote the config value it is bound to back to Config, so **every bar start rewrote `config.json`** (same values, different formatting; a write that can race external edits). Found by the config fault-injection test | fixed `93d75c7` (write only when different; verified byte-identical after restart) |
 | 16 | I | modules/pill/Pill.qml, JsonAdapter | config robustness: wrong types, junk list items, >4 dividers, deleted sections and unknown keys all fall back without a crash (warnings only); rowOrder never drops items | no action |
-| 17 | L | services/Hyprsunset.qml:195 | a non-numeric `light.night.colorTemperature` becomes 0 → clamped to 1000 K (very red) rather than the default | needs approval (fall back to default when < 1000); not runtime-tested — it would write kwinrc |
+| 17 | L | services/Hyprsunset.qml:195 | a non-numeric `light.night.colorTemperature` becomes 0 → clamped to 1000 K (very red) rather than the default | **fixed 2026-12-29**: below 1000 K means the default (text already did) |
 | 18 | M | services/RecorderStatus.qml:138 | `pgrep -xo wf-recorder` every 5 s at idle; wf-recorder can't run on KWin (no wlr-screencopy — verified, it exits at once) and the pill records with Spectacle | fixed `e5bf95f` (poll off on KWin) |
 | 19 | M | services/deferred/EasyEffects.qml:212 | after the right sidebar's first open, `pgrep -x easyeffects` every 5 s for the rest of the session | fixed `62350c3` (poll only while the right sidebar is open, check on open) |
 | 20 | M | services/KWinService.qml:217 | 2 `gdbus call` spawns every 5 s (focused output + overview) — 0.38 % of a core, 3× the bar's own idle cost | fixed `3915a19` (same 5 s poll inside the bridge helper, reported every poll; gdbus poll kept as fallback; kill-test verified) |
@@ -274,7 +274,7 @@ needs approval.
 | 37 | L | `~/.config/pillbar/` | config + ~10 `config.json.bak-*` are world-readable (0644); they hold the hotspot password. AI keys are in the system keyring (secret-tool), weather needs no key, git history scanned clean (API/private-key patterns), `.gitignore` covers `__pycache__` | needs approval — `chmod 600` the config and backups (outside the repo, so not done) |
 | 38 | L | services/Ai.qml:1406 | AI endpoint sits in double quotes (so the Gemini key token expands) — `$(…)`/backticks in an endpoint from a refreshed catalog would run; no connect timeout | fixed `b996e0a` (escaped except the key token; `--connect-timeout 15`) |
 | 39 | L | Favicon.qml, BooruImage.qml | `curl` without timeouts | fixed `f12aeaa` |
-| 40 | L | services/Weather.qml:867 | IP geolocation fallback `ip-api.com` is **plain HTTP** (its free tier has no HTTPS); unused with your manual city | needs approval — recommend dropping it (ipwho.is over HTTPS is already a fallback) |
+| 40 | L | services/Weather.qml:867 | IP geolocation fallback `ip-api.com` is **plain HTTP** (its free tier has no HTTPS); unused with your manual city | **fixed 2026-12-29**: dropped; ipwho.is over HTTPS is the only lookup and now gives the country code |
 | 41 | I | Booru.qml, AnimeService.qml, NewsService.qml | `XMLHttpRequest` without timeout — Qt 6.11's QML XHR has **no** `timeout` (verified); a stalled request only leaves a spinner, and refresh starts a new one | no action |
 | 30 | I | services/Ai.qml:1672 | AI `run_shell_command` runs model-chosen bash — **not offered** with your `ai.tool: functions`, and every raw command waits for your Approve click | no action |
 

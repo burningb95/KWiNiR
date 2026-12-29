@@ -735,3 +735,20 @@ Released: Meta+Alt+K and Meta+Alt+L (keyboard-layout switching), Meta+Alt+R (scr
 incl. hotplug, desktops, drag resize/move, portrait), `tiling-bridge-test.py` (validators, 17), `tiling-live-test.py` and
 `tiling-live-multi.py` (real KWin, throwaway windows), `tiling-e2e-test.py` (the staged bar on a
 temp config: IPC, bridge, shortcuts, release on exit). All in `~/.local/share/Fancy-Floating-Bar/tools/`.
+
+## Review and audit fixes (2026-12-29)
+
+| Fix | Where |
+|---|---|
+| Minimap clicks carry the pill's own output (`focus-column {output, index}`) | `PillTiling.qml`, `kwinir_bridge.py`, `kwinir-tiling.js` |
+| Brightness steps wait for KWin's answer (`KWinService.withActiveOutput`) | `Brightness.qml`, `KWinService.qml` |
+| Desktop names with apostrophes and escapes | `KWinService.qml` |
+| The arrange editor keeps blank spacers | `SidebarLayoutEditor.qml` |
+| Bridge without `--tiling` unloads a leftover tiler script | `kwinir_bridge.py` |
+| Game mode: one process unloads and restores effects, resumes after a crash | `GameMode.qml` |
+| Remote images: AI replies and notification text can't fetch any | `MessageTextBlock.qml`, `NotificationUtils.qml` |
+| No `pkill -f "nmcli monitor"` at start | `Network.qml` |
+| A browser preset doesn't touch the system default browser | `AppLauncher.qml` |
+| Only the bar serves notifications, never the settings window (`LazyLoader`); Clear all closes every one | `Notifications.qml` |
+| Night light below 1000 K means the default | `Hyprsunset.qml` |
+| IP location over HTTPS only (ipwho.is) | `Weather.qml` |
