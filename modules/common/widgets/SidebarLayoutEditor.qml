@@ -35,16 +35,29 @@ ColumnLayout {
         wallpaper: { icon: "wallpaper", label: Translation.tr("Wallpaper"), key: "wallpaper", on: false },
         worldclock: { icon: "schedule", label: Translation.tr("World clock"), key: "worldClock", on: true }
     })
+    // Blank spacers ("spacer-N=<px>" in sidebar.widgets.spacers) live in the same order list, so
+    // they are arranged here too; dropping them would make them vanish from the sidebar.
+    readonly property var widgetsKnownIds: {
+        root.configVersion
+        const spacers = Array.from(Config.options?.sidebar?.widgets?.spacers ?? [])
+            .map(e => String(e).split("=")[0]).filter(id => id.startsWith("spacer-"))
+        return root.widgetsDefaultOrder.concat(spacers)
+    }
     readonly property var widgetsOrder: {
         root.configVersion
         return root.sanitizeOrder(
             Config.options?.sidebar?.widgets?.widgetOrder ?? root.widgetsDefaultOrder,
-            root.widgetsDefaultOrder)
+            root.widgetsKnownIds)
+    }
+    function widgetDescriptor(id: string): var {
+        return root.widgetsDescriptors[id]
+            ?? { icon: "height", label: Translation.tr("Spacer %1").arg(id.replace("spacer-", "")) }
     }
     function widgetEnabled(id: string): bool {
         root.configVersion
         const d = root.widgetsDescriptors[id]
-        return d ? (Config.options?.sidebar?.widgets?.[d.key] ?? d.on) : false
+        if (!d) return true   // a spacer: there is no switch, it is shown while it exists
+        return Config.options?.sidebar?.widgets?.[d.key] ?? d.on
     }
 
     readonly property var rightDescriptors: ({
@@ -439,7 +452,7 @@ ColumnLayout {
             materialIcon: "restart_alt"
             mainText: Translation.tr("Reset")
             onClicked: {
-                Config.setNestedValue("sidebar.widgets.widgetOrder", root.widgetsDefaultOrder)
+                Config.setNestedValue("sidebar.widgets.widgetOrder", root.widgetsKnownIds)
                 root.cancelLift()
             }
         }
@@ -471,7 +484,7 @@ ColumnLayout {
                         required property int index
                         height: widgetsOrderRow.height
                         spacing: 6
-                        readonly property var descriptor: root.widgetsDescriptors[modelData]
+                        readonly property var descriptor: root.widgetDescriptor(modelData)
 
                         ArrangeDropSlot {
                             anchors.verticalCenter: parent.verticalCenter
