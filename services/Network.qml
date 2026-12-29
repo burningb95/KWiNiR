@@ -210,9 +210,10 @@ Singleton {
     property bool _destroying: false
 
     Component.onCompleted: {
-        // Kill any orphaned nmcli monitor processes from previous shell instances,
-        // then start the fresh subscriber once cleanup finishes.
-        _cleanupStale.running = true;
+        // KWin port: upstream ran `pkill -f "nmcli monitor"` first, to clear its own orphans.
+        // That also killed anyone else's (a staging or sandbox bar killed the live one's), and
+        // --pdeathsig below means there are no orphans to clear.
+        subscriber.running = true;
         // Prime initial state once; subsequent updates come from nmcli monitor.
         Qt.callLater(() => root.update())
     }
@@ -220,13 +221,6 @@ Singleton {
     Component.onDestruction: {
         root._destroying = true;
         subscriber.running = false;
-    }
-
-    Process {
-        id: _cleanupStale
-        command: ["pkill", "-f", "nmcli monitor"]
-        running: false
-        onExited: subscriber.running = true
     }
 
     Process {
