@@ -14,11 +14,19 @@ import Quickshell
 ColumnLayout {
     id: root
 
+    // KWin port: Qt fetches the images of Markdown it renders, so nothing in a reply may name a remote
+    // one. Rather than match every way to write that:
+    //  - "![" loses its "!" and the image becomes a link, unless it is plainly a local file (the
+    //    LaTeX renders); "!!" goes too, or removing one would leave another image;
+    //  - when the text has HTML that can load something (<img>, <style>, <link>, or a style= or
+    //    background= attribute), only bare formatting tags keep their "<"; every other one becomes
+    //    the lookalike "‹". Qt's HTML parser reads attributes after any "<", whatever follows it,
+    //    and an entity would show as "&lt;" inside `code`.
     function _withoutRemoteImages(md) {
-        const local = t => /^<?\s*(\/(?!\/)|file:)/i.test(String(t).trim())
-        return NotificationUtils.stripRemoteImages(String(md ?? "")
-            .replace(/!\[([^\]]*)\]\(([^)]*)\)/g, (m, alt, target) => local(target) ? m : `[${alt || "image"}](${target})`)
-            .replace(/!\[([^\]]*)\]\[([^\]]*)\]/g, (m, alt, ref) => `[${alt || "image"}][${ref}]`))
+        const text = String(md ?? "")
+            .replace(/(!\[[^\[\]\\\n]*\]\((?:file:\/\/)?\/(?!\/)[^\s()<>\\]*\))|!+\[/g, (m, local) => local ?? "[")
+        if (!/<\s*(img|style|link)|(style|background)\s*=/i.test(text)) return text
+        return text.replace(/<(?!\/?(?:br|hr|p|b|i|u|s|em|strong|sub|sup|small|code|kbd|pre|ul|ol|li|h[1-6]|table|tr|td|th|div|span|blockquote)\s*\/?>)/gi, "‹")
     }
     // These are needed on the parent loader
     property bool editing: false
@@ -169,9 +177,8 @@ ColumnLayout {
             wrapMode: TextEdit.Wrap
             color: root.messageData?.thinking ? (Appearance.inirEverywhere ? Appearance.inir.colTextSecondary : Appearance.colors.colSubtext) : (Appearance.inirEverywhere ? Appearance.inir.colText : Appearance.colors.colOnLayer1)
             textFormat: renderMarkdown ? TextEdit.MarkdownText : TextEdit.PlainText
-            // KWin port: Markdown/HTML images in an AI reply are fetched by Qt the moment they
-            // render (verified), so a prompt-injected reply could leak data through an image URL.
-            // Remote images become plain links; local ones (LaTeX renders) still show.
+            // KWin port: images in an AI reply are fetched by Qt the moment they render (verified),
+            // so a prompt-injected reply could leak data through an image URL.
             text: renderMarkdown ? root._withoutRemoteImages(modelData) : modelData
 
             onTextChanged: {
