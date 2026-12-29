@@ -18,7 +18,7 @@ import qs.services
  * The one exception is `currentOutput`. KWin emits no signal when window focus
  * moves between monitors, so activeOutputName() is re-read on desktop changes
  * and otherwise on a slow timer. Consumers that need it exactly (Brightness)
- * call refreshActiveOutput() at the moment they act. The slow timer (and the
+ * act inside withActiveOutput(name => ...), which asks KWin first. The slow timer (and the
  * overview check) runs inside the KWin bridge helper when it is up, so idle
  * polling spawns no processes; this file's own timer is the fallback.
  *
@@ -113,8 +113,20 @@ Singleton {
     }
 
     function refreshActiveOutput(): void {
+        // A query someone is waiting on is already asking KWin; restarting it would only delay them.
+        if (outputProc.running && root._outputWaiters.length > 0)
+            return;
         outputProc.running = false;
         outputProc.running = true;
+    }
+
+    property var _outputWaiters: []
+
+    /** Asks KWin which output is focused right now, then calls fn(name). currentOutput alone can be
+     *  up to one poll (5 s) old. If KWin doesn't answer, fn gets the last known name. */
+    function withActiveOutput(fn): void {
+        root._outputWaiters.push(fn);
+        outputProc.running = true;   // or join the query already under way
     }
 
     function refreshOverview(): void {
@@ -188,6 +200,10 @@ Singleton {
                 const m = /'([^']*)'/.exec(this.text);
                 if (m)
                     root.currentOutput = m[1];
+                const waiters = root._outputWaiters;
+                root._outputWaiters = [];
+                for (const fn of waiters)
+                    fn(root.currentOutput);
             }
         }
     }

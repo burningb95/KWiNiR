@@ -224,25 +224,27 @@ Singleton {
     }
 
     function increaseBrightness(): void {
-        if (CompositorService.isKWin) KWinService.refreshActiveOutput();
-        const focusedName = CompositorService.isKWin
-            ? KWinService.currentOutput
-            : CompositorService.isNiri ? NiriService.currentOutput : Hyprland.focusedMonitor?.name;
-        if (!focusedName) return;
-        const monitor = monitors.find(m => focusedName === m.screen.name);
-        if (monitor)
-            monitor.setBrightness(monitor.brightness + 0.05);
+        root._stepFocused(0.05);
     }
 
     function decreaseBrightness(): void {
-        if (CompositorService.isKWin) KWinService.refreshActiveOutput();
-        const focusedName = CompositorService.isKWin
-            ? KWinService.currentOutput
-            : CompositorService.isNiri ? NiriService.currentOutput : Hyprland.focusedMonitor?.name;
+        root._stepFocused(-0.05);
+    }
+
+    // KWin port: KWin doesn't announce focus moving to another output, so ask it and step the
+    // brightness once it has answered.
+    function _stepFocused(delta: real): void {
+        if (CompositorService.isKWin)
+            KWinService.withActiveOutput(name => root._stepOutput(name, delta));
+        else
+            root._stepOutput(CompositorService.isNiri ? NiriService.currentOutput : Hyprland.focusedMonitor?.name, delta);
+    }
+
+    function _stepOutput(focusedName, delta: real): void {
         if (!focusedName) return;
         const monitor = monitors.find(m => focusedName === m.screen.name);
         if (monitor)
-            monitor.setBrightness(monitor.brightness - 0.05);
+            monitor.setBrightness(monitor.brightness + delta);
     }
 
     reloadableId: "brightness"
