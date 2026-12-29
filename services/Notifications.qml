@@ -582,7 +582,8 @@ Singleton {
         root.list = []
         triggerListChange()
         notifFileView.setText(stringifyList(root.list));
-        root._trackedNotifications.forEach((notif) => {
+        // KWin port: a copy — dismissing shrinks the live list, so the loop skipped entries.
+        [...root._trackedNotifications].forEach((notif) => {
             notif.dismiss()
         })
         root.discardAll();
