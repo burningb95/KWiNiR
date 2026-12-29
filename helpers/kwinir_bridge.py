@@ -423,35 +423,39 @@ def _str_list(v, max_items, max_len, pattern=None):
 
 
 SPLIT_KEY_RE = re.compile(r"^-?[0-9.]{1,10}(,-?[0-9.]{1,10}){3}$")
+MAX_REGION_KEYS = 32     # splits / borders per output; same limit in kwinir-tiling.js, which keeps under it
 DIVIDER_KEY_RE = re.compile(r"^(-?[0-9.]{1,10}(,-?[0-9.]{1,10}){3}(#[01])?|v-?[0-9.]{1,10})$")
 
 
 def clean_splits(v):
-    """{output: ["x,y,w,h", ...]} -> the same with bad entries dropped; None when it is not a dict."""
-    if not isinstance(v, dict) or len(v) > 8:
-        return None if not isinstance(v, dict) else {}
+    """{output: ["x,y,w,h", ...]} -> the same with bad entries dropped; None when it is not a dict.
+    Too many entries are cut, not refused: the bar saves what comes out of here, so dropping an
+    output for being over the limit would delete all of its splits."""
+    if not isinstance(v, dict):
+        return None
     out = {}
-    for name, keys in v.items():
-        if not isinstance(name, str) or not OUTPUT_RE.match(name) or not isinstance(keys, list) or len(keys) > 16:
+    for name, keys in list(v.items())[:8]:
+        if not isinstance(name, str) or not OUTPUT_RE.match(name) or not isinstance(keys, list):
             continue
-        good = [k for k in keys if isinstance(k, str) and SPLIT_KEY_RE.match(k)]
+        good = sorted(k for k in keys if isinstance(k, str) and SPLIT_KEY_RE.match(k))
         if good:
-            out[name] = sorted(good)
+            out[name] = good[:MAX_REGION_KEYS]
     return out
 
 
 def clean_dividers(v):
-    """{output: {"x,y,w,h[#0|#1]": share}} -> the same with bad entries dropped; None when not a dict."""
-    if not isinstance(v, dict) or len(v) > 8:
-        return None if not isinstance(v, dict) else {}
+    """{output: {"x,y,w,h[#0|#1]": share}} -> the same with bad entries dropped; None when not a dict.
+    Too many entries are cut, as in clean_splits."""
+    if not isinstance(v, dict):
+        return None
     out = {}
-    for name, shares in v.items():
-        if not isinstance(name, str) or not OUTPUT_RE.match(name) or not isinstance(shares, dict) or len(shares) > 16:
+    for name, shares in list(v.items())[:8]:
+        if not isinstance(name, str) or not OUTPUT_RE.match(name) or not isinstance(shares, dict):
             continue
-        good = {k: float(x) for k, x in shares.items()
-                if isinstance(k, str) and DIVIDER_KEY_RE.match(k) and _is_num(x, 0.05, 0.95)}
+        good = [(k, float(x)) for k, x in shares.items()
+                if isinstance(k, str) and DIVIDER_KEY_RE.match(k) and _is_num(x, 0.05, 0.95)]
         if good:
-            out[name] = good
+            out[name] = dict(good[:MAX_REGION_KEYS])
     return out
 
 

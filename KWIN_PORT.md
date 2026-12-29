@@ -648,7 +648,9 @@ on top of the layout and the splits; a share equal to the layout's own (±2 %) i
 A divider-only change updates the rects in place (`refreshRegions` skips `zoneReseat`, which would re-seat by overlap).
 Nothing is written to KWin. Persisted like splits: report `dividers` -> `KWinBridge._syncDividers` ->
 `tiling.regionDividers` (JSON) -> config -> `applyConfig`; both `clean_dividers` in `kwinir_bridge.py` and the script
-validate. Vertical borders (`zoneDragCols`): a left / right edge drag moves the border at that x; the key is `"v<x>"` (the layout's own x, so it survives earlier moves) and the value the new x as a fraction of the area; every slot whose base left / right edge (`bx0` / `bx1`) is there follows, minimum ~200 px; horizontal shares are applied after. Not handled: stacks (height), three slots in a chain (shares apply in turn), live neighbour preview
+validate. Splits and borders are kept per output for all its desktops, at most 32 each (`MAX_REGION_KEYS`, in both
+files): past that `keepRegionKeys` drops the ones whose tile is gone, then refuses the new one; the bridge cuts a longer list
+but never drops the output, because the bar saves what it reports. Shares stay within 0.05 to 0.95. Vertical borders (`zoneDragCols`): a left / right edge drag moves the border at that x; the key is `"v<x>"` (the layout's own x, so it survives earlier moves) and the value the new x as a fraction of the area; every slot whose base left / right edge (`bx0` / `bx1`) is there follows, minimum ~200 px; horizontal shares are applied after. Not handled: stacks (height), three slots in a chain (shares apply in turn), live neighbour preview
 during the drag (it settles on release).
 *Span (Meta+Alt+F in a zone):* `zoneToggleSpan` grows the focused window over its column's full height, then
 over the whole working area, then back (`zone.span`, `zoneBox` / `zoneSpanRect`); the slots underneath are

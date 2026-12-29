@@ -900,6 +900,26 @@ function readRegions(out, desk) {
     return rects.length ? rects : [{ x: 0, y: 0, w: 1, h: 1 }];
 }
 
+// Splits and moved borders are remembered per output, across all its desktops and past layouts.
+// The bridge accepts this many per output; keepRegionKeys keeps us under it.
+var MAX_REGION_KEYS = 32, MIN_SHARE = 0.05, MAX_SHARE = 0.95;
+
+// `keys` (split keys or divider ids) when they fit; over the limit, only those that still match a
+// tile of the output on some desktop; null when even those are too many.
+function keepRegionKeys(outName, keys) {
+    if (keys.length <= MAX_REGION_KEYS) return keys;
+    var out = outputByName(outName), tiles = {}, edges = [], d = workspace.desktops;
+    for (var i = 0; out && i < d.length; i++) {
+        readRegions(out, d[i]).forEach(function (r) { tiles[baseKey(r)] = true; edges.push(r.x, r.x + r.w); });
+    }
+    keys = keys.filter(function (k) {
+        if (k.charAt(0) !== "v") return tiles[k.split("#")[0]] === true;
+        var x = parseFloat(k.slice(1));
+        return edges.some(function (e) { return Math.abs(e - x) < 0.002; });
+    });
+    return keys.length <= MAX_REGION_KEYS ? keys : null;
+}
+
 function getZone(outName, deskId, create) {
     var key = zoneKey(outName, deskId), z = state.zones[key];
     if (!z && create) {
@@ -1565,6 +1585,9 @@ function zoneResizeDivider(zone, w, start, cur) {
     var a = zone.slots[at.s].windows.length === 1 && zoneDragRows(zone, at, area, start, cur, all);
     var b = zoneDragCols(zone, at, area, start, cur, all);
     if (!a && !b) return false;
+    var keep = keepRegionKeys(zone.outputName, Object.keys(all));
+    if (!keep) { log("too many moved borders on " + zone.outputName); return false; }
+    for (var id in all) if (keep.indexOf(id) < 0) delete all[id];
     if (Object.keys(all).length) state.dividers[zone.outputName] = all; else delete state.dividers[zone.outputName];
     return true;
 }
@@ -1579,7 +1602,7 @@ function zoneDragRows(zone, at, area, start, cur, all) {
         edge = cur.y - cfg.gap / 2;
     } else return false;
     if (!top || !bot) return false;
-    var total = top.h + bot.h, minShare = Math.min(0.45, 120 / (total * area.height));
+    var total = top.h + bot.h, minShare = clamp(120 / (total * area.height), MIN_SHARE, 0.45);
     var share = clamp(((edge - area.y) / area.height - top.y) / total, minShare, 1 - minShare);
     var dflt = zoneDerive(zone.base, state.splits[zone.outputName] || [], null), id = slotId(top), r0 = null;
     for (var k = 0; k < dflt.length && r0 === null; k++)
@@ -1604,6 +1627,7 @@ function zoneDragCols(zone, at, area, start, cur, all) {
     var lo = 0, hi = 1, minF = 200 / area.width;
     for (j = 0; j < left.length; j++) lo = Math.max(lo, left[j].x + Math.min(minF, left[j].w * 0.4));
     for (j = 0; j < rite.length; j++) hi = Math.min(hi, rite[j].x + rite[j].w - Math.min(minF, rite[j].w * 0.4));
+    lo = Math.max(lo, MIN_SHARE); hi = Math.min(hi, MAX_SHARE);
     if (lo > hi) return false;
     var f = clamp((edge - area.x) / area.width, lo, hi), id = "v" + (Math.round(bx * 1000) / 1000);
     if (Math.abs(f - bx) < 0.01) delete all[id]; else all[id] = Math.round(f * 10000) / 10000;
@@ -2043,6 +2067,8 @@ var COMMANDS = {
         if (!slot) return { ok: false, error: "no region" };
         var list = (state.splits[c.outputName] || []).slice(), at = list.indexOf(slot.rect.key);
         if (at >= 0) list.splice(at, 1); else list.push(slot.rect.key);
+        list = keepRegionKeys(c.outputName, list);
+        if (!list) return { ok: false, error: "too many split regions on this monitor" };
         if (list.length) state.splits[c.outputName] = list; else delete state.splits[c.outputName];
         layoutAll(zoneFocusedWindow(c));
         return { ok: true, split: at < 0 };
@@ -2170,9 +2196,9 @@ function applyConfig(c) {
     if (c.regionSplits && typeof c.regionSplits === "object" && !Array.isArray(c.regionSplits)) {
         var sp = {}, n = 0;
         for (var on in c.regionSplits) {
-            var keys = strList(c.regionSplits[on], 16, 40);
+            var keys = strList(c.regionSplits[on], 200, 40);
             if (!keys || ++n > 8) continue;
-            keys = keys.filter(function (k) { return /^-?[0-9.]+(,-?[0-9.]+){3}$/.test(k); });
+            keys = keys.filter(function (k) { return /^-?[0-9.]+(,-?[0-9.]+){3}$/.test(k); }).slice(0, MAX_REGION_KEYS);
             if (keys.length) sp[on] = keys.sort();
         }
         if (JSON.stringify(sortObj(sp)) !== JSON.stringify(sortObj(state.splits))) state.splits = sp;
@@ -2184,9 +2210,10 @@ function applyConfig(c) {
             if (!m || typeof m !== "object" || Array.isArray(m) || ++dn > 8) continue;
             var clean = {}, cn = 0;
             for (var did in m) {
-                if (++cn > 16) break;
-                if ((/^-?[0-9.]+(,-?[0-9.]+){3}(#[01])?$/.test(did) || /^v-?[0-9.]{1,10}$/.test(did)) && typeof m[did] === "number" && m[did] >= 0.05 && m[did] <= 0.95)
-                    clean[did] = m[did];
+                if (cn >= MAX_REGION_KEYS) break;
+                if ((/^-?[0-9.]+(,-?[0-9.]+){3}(#[01])?$/.test(did) || /^v-?[0-9.]{1,10}$/.test(did)) && typeof m[did] === "number" && m[did] >= MIN_SHARE && m[did] <= MAX_SHARE) {
+                    clean[did] = m[did]; cn++;
+                }
             }
             if (Object.keys(clean).length) dv[don] = clean;
         }
