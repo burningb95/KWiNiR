@@ -79,71 +79,76 @@ Singleton {
      * KWin port: gameMode.disableEffects on KWin. While game mode is active,
      * unload the KWin effects in gameMode.kwinEffects that are loaded right
      * now, and load exactly those again when it ends. Runtime only (D-Bus
-     * loadEffect/unloadEffect) — kwinrc is never written. The unloaded set is
-     * kept in a state file, so a bar that dies mid-game restores them on its
-     * next start.
+     * loadEffect/unloadEffect) — kwinrc is never written.
+     *
+     * Each name goes into a state file as it is unloaded, so a bar that dies
+     * mid-game picks up from there on its next start: still in game mode, it
+     * carries on with that set; otherwise it loads it back. Unloading and
+     * loading share one process and never overlap; whatever changes meanwhile
+     * is acted on when it exits. Only the bar does this, not the settings window.
      */
-    readonly property bool _kwinEffectsWanted: CompositorService.isKWin && active && disableEffects
-    property var _kwinUnloaded: []
+    readonly property bool _kwinEffectsReady: CompositorService.isKWin && Config.ready && !Config.isSettingsProcess
+        && root._initialized && root._kwinStateRead
+    readonly property bool _kwinEffectsWanted: root.active && root.disableEffects
+    property var _kwinUnloaded: []          // what we unloaded and owe back
+    property bool _kwinHeld: false          // the unload for this game mode session is done
+    property bool _kwinStateRead: false
     readonly property string _kwinStateFile: Quickshell.env("HOME") + "/.local/state/quickshell/user/gamemode_kwin_unloaded"
+    on_KwinEffectsReadyChanged: Qt.callLater(root._kwinSyncEffects)
     on_KwinEffectsWantedChanged: Qt.callLater(root._kwinSyncEffects)
     function _kwinSyncEffects(): void {
-        if (!CompositorService.isKWin) return
-        if (root._kwinEffectsWanted && root._kwinUnloaded.length === 0) {
+        if (!root._kwinEffectsReady || kwinEffectsProc.running) return
+        if (root._kwinEffectsWanted && !root._kwinHeld) {
             const list = Array.from(Config.options?.gameMode?.kwinEffects ?? []).map(String)
-            kwinUnloadProc.names = []
-            kwinUnloadProc.command = ["/usr/bin/bash", "-c", `
+            kwinEffectsProc.start("unload", `
+f="$1"; shift
 loaded=$(gdbus call --session --dest org.kde.KWin --object-path /Effects --method org.freedesktop.DBus.Properties.Get org.kde.kwin.Effects loadedEffects)
-: > "$1"; shift
 for e in "$@"; do case "$loaded" in *"'$e'"*)
+  echo "$e" >> "$f"
   gdbus call --session --dest org.kde.KWin --object-path /Effects --method org.kde.kwin.Effects.unloadEffect "$e" >/dev/null && echo "$e";;
-esac; done`, "bash", root._kwinStateFile, ...list]
-            kwinUnloadProc.running = true
+esac; done`, list)
         } else if (!root._kwinEffectsWanted && root._kwinUnloaded.length > 0) {
-            root._kwinLoad(root._kwinUnloaded)
-            root._kwinUnloaded = []
+            kwinEffectsProc.start("load", `
+f="$1"; shift
+for e in "$@"; do gdbus call --session --dest org.kde.KWin --object-path /Effects --method org.kde.kwin.Effects.loadEffect "$e" >/dev/null; done
+rm -f "$f"`, root._kwinUnloaded)
+        } else if (!root._kwinEffectsWanted) {
+            root._kwinHeld = false
         }
-    }
-    function _kwinLoad(names): void {
-        Quickshell.execDetached(["/usr/bin/bash", "-c",
-            'f="$1"; shift; for e in "$@"; do gdbus call --session --dest org.kde.KWin --object-path /Effects --method org.kde.kwin.Effects.loadEffect "$e" >/dev/null; done; rm -f "$f"',
-            "bash", root._kwinStateFile, ...names])
-        root._log("[GameMode] KWin effects restored:", names.join(" "))
     }
     Process {
-        id: kwinUnloadProc
+        id: kwinEffectsProc
+        property string op: ""
         property var names: []
-        stdout: SplitParser { onRead: line => { if (line.trim().length) kwinUnloadProc.names.push(line.trim()) } }
+        function start(op: string, script: string, args): void {
+            kwinEffectsProc.op = op
+            kwinEffectsProc.names = []
+            kwinEffectsProc.command = ["/usr/bin/bash", "-c", script, "bash", root._kwinStateFile, ...args]
+            kwinEffectsProc.running = true
+        }
+        stdout: SplitParser { onRead: line => { if (line.trim().length) kwinEffectsProc.names.push(line.trim()) } }
         onExited: {
-            root._kwinUnloaded = kwinUnloadProc.names.slice()
-            kwinStateWriter.setText(root._kwinUnloaded.join("\n"))
-            root._log("[GameMode] KWin effects unloaded:", root._kwinUnloaded.join(" "))
-            // Game mode ended while we were unloading: put them straight back.
-            if (!root._kwinEffectsWanted) Qt.callLater(root._kwinSyncEffects)
+            if (kwinEffectsProc.op === "unload") {
+                root._kwinUnloaded = Array.from(new Set(root._kwinUnloaded.concat(kwinEffectsProc.names)))
+                root._kwinHeld = true
+                root._log("[GameMode] KWin effects unloaded:", root._kwinUnloaded.join(" "))
+            } else {
+                root._log("[GameMode] KWin effects restored:", root._kwinUnloaded.join(" "))
+                root._kwinUnloaded = []
+                root._kwinHeld = false
+            }
+            Qt.callLater(root._kwinSyncEffects)   // game mode may have changed meanwhile
         }
     }
-    FileView { id: kwinStateWriter; path: root._kwinStateFile; printErrors: false }
-    // Crash recovery: effects left unloaded by a previous run come back at start.
+    // What a previous run left unloaded (it died in game mode, or while loading them back).
     FileView {
         path: root._kwinStateFile
-        blockLoading: true
         printErrors: false  // absent is the normal case
         onLoaded: {
-            root._kwinLeftover = text().split("\n").map(x => x.trim()).filter(x => x.length)
-            root._kwinRecover()
+            root._kwinUnloaded = Array.from(new Set(text().split("\n").map(x => x.trim()).filter(x => x.length)))
+            root._kwinStateRead = true
         }
-    }
-    property var _kwinLeftover: []
-    // Compositor detection can land after the state file loads; retry then.
-    function _kwinRecover(): void {
-        if (root._kwinLeftover.length && CompositorService.isKWin && !root._kwinEffectsWanted) {
-            root._kwinLoad(root._kwinLeftover)
-            root._kwinLeftover = []
-        }
-    }
-    Connections {
-        target: CompositorService
-        function onIsKWinChanged(): void { root._kwinRecover() }
+        onLoadFailed: root._kwinStateRead = true
     }
 
     readonly property bool disableDiscoverOverlay: Config.options?.gameMode?.disableDiscoverOverlay ?? true
