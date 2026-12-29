@@ -1821,15 +1821,21 @@ function currentContainer() {
     var out = workspace.activeScreen, name = null;
     if (out && tilingOutput(out.name)) name = out.name;
     else { var names = tilingOutputNames(); if (names.length) name = names[0]; }
-    if (!name) return null;
+    return name ? outputContainer(name) : null;
+}
+
+// The strip or zone shown on an output right now; null when that output does not tile.
+function outputContainer(name) {
+    if (!tilingOutput(name)) return null;
     var desk = workspace.currentDesktop.id;
     return outputMode(name) === "regions" ? getZone(name, desk, true) : getStrip(name, desk, true);
 }
 // Mutate the model with fn(strip), then reveal the focused column and apply.
 // Mutate the model with sfn(strip) (a strip) or zfn(zone) (a zone; commands that mean nothing
 // there leave it out), then apply. A strip also scrolls its focused column into view.
-function withCont(sfn, zfn, keepScroll) {
-    var c = currentContainer();
+// `target`: act on this container instead of the current one.
+function withCont(sfn, zfn, keepScroll, target) {
+    var c = target || currentContainer();
     if (!c) return { ok: false, error: "no strip" };
     if (c.kind === "zone") {
         var unspanned = !!c.span && zfn !== zoneToggleSpan;
@@ -2000,18 +2006,28 @@ var COMMANDS = {
         return { ok: true, adopted: n };
     },
     "focus-column": function (arg) {
+        // N acts where the focus is; {output, index} (a pill's minimap) on that monitor. Focus may be
+        // elsewhere then, so picking the column that monitor already remembers still has to activate it.
+        var target = null, away = false;
+        if (arg && typeof arg === "object") {
+            target = outputContainer(String(arg.output));
+            if (!target) return { ok: false, error: "no tiling output" };
+            var aw = workspace.activeWindow;
+            away = !aw || stripOf(aw) !== target;
+            arg = arg.index;
+        }
         return withCont(function (s) {
             var n = clamp(Number(arg) | 0, 0, s.columns.length - 1);
-            if (!s.columns.length || n === s.focusedColumn) return false;
+            if (!s.columns.length || (n === s.focusedColumn && !away)) return false;
             s.focusedColumn = n;
             return true;
         }, function (z) {
             // a slot: focus its window; an empty slot becomes where the next new window goes
             var n = clamp(Number(arg) | 0, 0, z.slots.length - 1);
-            if (n === z.focusedSlot) return false;
+            if (n === z.focusedSlot && !away) return false;
             z.focusedSlot = n;
             return z.slots[n].windows.length > 0;
-        });
+        }, false, target);
     },
     // regions mode: the focused window goes to slot N (1-based), bottom of its stack
     "send-to-slot": function (arg) {

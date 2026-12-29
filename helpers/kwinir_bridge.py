@@ -511,10 +511,17 @@ def clean_tiling_command(msg):
     if name not in TILING_COMMANDS:
         return None
     arg = msg.get("arg")
-    if name == "focus-column":
+    if name == "focus-column":     # N (the focused monitor), or {output, index} from a pill's minimap
+        output = None
+        if isinstance(arg, dict):
+            output, arg = arg.get("output"), arg.get("index")
+            if not isinstance(output, str) or not OUTPUT_RE.match(output):
+                return None
         if isinstance(arg, str) and arg.isdigit():
             arg = int(arg)
-        return (name, arg) if isinstance(arg, int) and not isinstance(arg, bool) and 0 <= arg < 64 else None
+        if not isinstance(arg, int) or isinstance(arg, bool) or not 0 <= arg < 64:
+            return None
+        return (name, arg if output is None else {"output": output, "index": arg})
     if name == "send-to-slot":
         if isinstance(arg, str) and arg.isdigit():
             arg = int(arg)

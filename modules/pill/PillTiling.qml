@@ -9,7 +9,7 @@ import qs.modules.common
  * one monitor, shown beside the workspace dots while tiling is on. One rounded segment per
  * column, in proportion to its width; the focused column is the accent colour, columns that
  * are on screen are bright, columns scrolled out of view (minimized by the tiler) are dim.
- * Click a segment to focus that column. Fixed width, so it never reflows the pill as windows
+ * Click a segment to focus that column on this monitor (whichever monitor has focus). Fixed width, so it never reflows the pill as windows
  * come and go; it collapses entirely when the monitor has nothing tiled. A portrait monitor's
  * strip runs top to bottom, so there the segments stack vertically (one per row).
  */
@@ -100,7 +100,7 @@ Item {
                 anchors.bottomMargin: strip.vertical ? -strip.segGap / 2 : 0
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: KWinBridge.sendTiling("focus-column", seg.index)
+                onClicked: KWinBridge.sendTiling("focus-column", { output: strip.screenName, index: seg.index })
             }
         }
     }
