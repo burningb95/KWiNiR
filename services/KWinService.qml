@@ -155,6 +155,13 @@ Singleton {
 
     property var _desktops: []
 
+    /** A string as gdbus prints it (GVariant text: quoted, with backslash escapes) -> its value. */
+    function _unquote(s: string): string {
+        const named = { n: "\n", t: "\t", r: "\r", a: "\x07", b: "\b", f: "\f", v: "\v" };
+        return s.slice(1, -1).replace(/\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|(.))/g,
+            (_, u4, u8, c) => c === undefined ? String.fromCodePoint(parseInt(u4 ?? u8, 16)) : (named[c] ?? c));
+    }
+
     Process {
         id: desktopsProc
         command: ["gdbus", "call", "--session", "--dest", root.dest, "--object-path",
@@ -163,11 +170,12 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: {
                 // (<[(uint32 0, 'uuid', 'Desktop 1'), (1, 'uuid', 'Desktop 2')]>,)
-                const re = /\((?:uint32\s+)?(\d+),\s*'([^']*)',\s*'([^']*)'\)/g;
+                // A name with an apostrophe comes in double quotes: (2, 'uuid', "Mum's")
+                const re = /\((?:uint32\s+)?(\d+),\s*'([^']*)',\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")\)/g;
                 const list = [];
                 let m;
                 while ((m = re.exec(this.text)) !== null)
-                    list.push({ position: parseInt(m[1], 10), id: m[2], name: m[3] });
+                    list.push({ position: parseInt(m[1], 10), id: m[2], name: root._unquote(m[3]) });
                 list.sort((a, b) => a.position - b.position);
                 root._desktops = list;
                 root._rebuild();
