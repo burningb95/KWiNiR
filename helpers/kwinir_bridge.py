@@ -822,11 +822,15 @@ class Bridge:
                                   GLib.VariantType(reply) if reply else None,
                                   Gio.DBusCallFlags.NONE, NOTIFY_TIMEOUT_MS, None)
 
-    def _load_one(self, path, name):
+    def _unload_leftover(self, name):
+        """Unload a script a previous helper left in KWin (it was killed, or replaced mid-exit)."""
         loaded = self._kwin("/Scripting", "org.kde.kwin.Scripting", "isScriptLoaded",
                             (name,), "(s)", "(b)").unpack()[0]
         if loaded:
             self._kwin("/Scripting", "org.kde.kwin.Scripting", "unloadScript", (name,), "(s)", "(b)")
+
+    def _load_one(self, path, name):
+        self._unload_leftover(name)
         script_id = self._kwin("/Scripting", "org.kde.kwin.Scripting", "loadScript",
                                (path, name), "(ss)", "(i)").unpack()[0]
         if script_id < 0:
@@ -838,8 +842,9 @@ class Bridge:
         try:
             if not self._load_one(FULLSCREEN_SCRIPT, SCRIPT_NAME):
                 return
-            # KWin port: the tiling script rides along when enabled; otherwise sweep up the
-            # global shortcuts a previous tiling run left behind (kglobalaccel keeps them).
+            # KWin port: the tiling script rides along when enabled; otherwise sweep up what a
+            # previous tiling run left behind: the script itself, still moving windows, and its
+            # global shortcuts (kglobalaccel keeps them).
             if self.tiling:
                 self.config_sent = False
                 if self.quicktile:
@@ -848,6 +853,7 @@ class Bridge:
                     self.restore_quicktile()
                 self.tiling_loaded = self._load_one(TILING_SCRIPT, TILING_NAME)
             else:
+                self._unload_leftover(TILING_NAME)
                 self.unregister_tiling_shortcuts()
                 self.restore_quicktile()
             # Not /Scripting/Script<id>.run: KWin numbers a new script by the current
