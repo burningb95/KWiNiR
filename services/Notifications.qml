@@ -414,8 +414,14 @@ Singleton {
         return Config.options?.notifications?.timeoutNormal ?? 7000;
     }
 
+    // KWin port: only the bar serves notifications. The settings window (its own process)
+    // loads this singleton too, for the list of app names; its server waited for the bus
+    // name and took over whenever the bar went away.
+    LazyLoader {
+        id: notifServerLoader
+        active: !Config.isSettingsProcess
+
 	NotificationServer {
-        id: notifServer
         // actionIconsSupported: true
         actionsSupported: true
         bodyHyperlinksSupported: true
@@ -488,6 +494,8 @@ Singleton {
             notifFileView.setText(stringifyList(root.list));
         }
     }
+    }
+    readonly property var _trackedNotifications: notifServerLoader.item?.trackedNotifications?.values ?? []
 
     function markAllRead() {
         if (Config.options?.notifications?.useLegacyCounter ?? false) {
@@ -525,9 +533,9 @@ Singleton {
             // Destroy the Notif QML object to prevent memory leak
             notif.destroy();
         }
-        const notifServerIndex = notifServer.trackedNotifications.values.findIndex((notif) => notif.id + root.idOffset === id);
+        const notifServerIndex = root._trackedNotifications.findIndex((notif) => notif.id + root.idOffset === id);
         if (notifServerIndex !== -1) {
-            notifServer.trackedNotifications.values[notifServerIndex].dismiss()
+            root._trackedNotifications[notifServerIndex].dismiss()
         }
         root.discard(id); // Emit signal
 
@@ -552,7 +560,7 @@ Singleton {
         for (const notif of doomed) {
             const id = notif.notificationId
             root._discardingIds.add(id);
-            const tracked = notifServer.trackedNotifications.values.find(server => server.id + root.idOffset === id)
+            const tracked = root._trackedNotifications.find(server => server.id + root.idOffset === id)
             if (tracked)
                 tracked.dismiss()
             root.discard(id);
@@ -574,7 +582,7 @@ Singleton {
         root.list = []
         triggerListChange()
         notifFileView.setText(stringifyList(root.list));
-        notifServer.trackedNotifications.values.forEach((notif) => {
+        root._trackedNotifications.forEach((notif) => {
             notif.dismiss()
         })
         root.discardAll();
@@ -664,10 +672,10 @@ Singleton {
 
     function attemptInvokeAction(id, notifIdentifier) {
         _log("[Notifications] Attempting to invoke action with identifier: " + notifIdentifier + " for notification ID: " + id);
-        const notifServerIndex = notifServer.trackedNotifications.values.findIndex((notif) => notif.id + root.idOffset === id);
+        const notifServerIndex = root._trackedNotifications.findIndex((notif) => notif.id + root.idOffset === id);
         _log("Notification server index: " + notifServerIndex);
         if (notifServerIndex !== -1) {
-            const notifServerNotif = notifServer.trackedNotifications.values[notifServerIndex];
+            const notifServerNotif = root._trackedNotifications[notifServerIndex];
             const action = notifServerNotif?.actions?.find((action) => action.identifier === notifIdentifier);
 
             if (action) {
