@@ -17,7 +17,12 @@ Singleton {
     property string to: Config.options?.light?.night?.to ?? "06:30"
     property bool automatic: Config.options?.light?.night?.automatic && (Config?.ready ?? true)
     property bool manualEnabled: Config.options?.light?.night?.enabled ?? false
-    property int colorTemperature: Config.options?.light?.night?.colorTemperature ?? 5000
+    // KWin port: 0 or another too-low number in config.json was raised to 1000 K,
+    // deep red. Below 1000 K means the default instead.
+    property int colorTemperature: {
+        const kelvin = Number(Config.options?.light?.night?.colorTemperature)
+        return kelvin >= 1000 ? Math.round(Math.min(kelvin, 10000)) : 5000
+    }
     property bool shouldBeOn
     property bool firstEvaluation: true
     property bool active: false
