@@ -29,7 +29,7 @@ Item {
     readonly property string jpGlyph: useJp ? text.slice(3) : ""
 
     // KWin port: burningb95's candy picks. A mapped Material name, or an explicit
-    // "candy:<id>", draws that SVG at iconSize instead of the font glyph
+    // "candy:<id>/<material name>", draws that SVG at iconSize instead of the font glyph
     // (CandyGlyphs has the map). It keeps its own colors, so `color`/`fill`
     // don't apply to it.
     readonly property string candySource: (useJp || forceNerd) ? "" : CandyGlyphs.sourceFor(text)
@@ -64,7 +64,8 @@ Item {
         width: root.effectiveSize
         height: root.effectiveSize
         text: root.useJp ? root.jpGlyph
-            : (root.useNerd && root.hasNerdGlyph) ? root.nerdGlyph : root.text
+            : (root.useNerd && root.hasNerdGlyph) ? root.nerdGlyph
+            : CandyGlyphs.materialName(root.text)
         color: root.color
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter

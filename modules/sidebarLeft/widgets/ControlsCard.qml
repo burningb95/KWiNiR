@@ -33,7 +33,7 @@ Item {
 
         // Toggles
         Toggle { 
-            btnIcon: "candy:dark-mode"  // KWin port: CandyGlyphs
+            btnIcon: "candy:dark-mode/dark_mode"  // KWin port: CandyGlyphs
             tip: Translation.tr("Dark mode")
             active: Appearance.m3colors?.darkmode ?? false
             onClicked: root.toggleDark()

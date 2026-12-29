@@ -12,10 +12,11 @@ import Quickshell.Io
  * Two kinds of key:
  *  - a Material Symbols name, swapped everywhere it appears. Only names that
  *    mean one thing throughout iNiR are listed.
- *  - a "candy:<id>" name, set explicitly at a call site where the Material
+ *  - a "candy:<id>/<material name>" name, set explicitly at a call site where the Material
  *    name is too generic to map globally (e.g. "schedule" is mostly a clock,
  *    but on the widget tab it means the timer; "dark_mode" is also the
- *    night marker in clocks, so only the dark-mode toggles opt in).
+ *    night marker in clocks, so only the dark-mode toggles opt in). The part
+ *    after the slash is the upstream glyph, drawn when candy icons are off.
  *
  * The SVGs live in assets/candy (sources and licenses in its CREDITS.md).
  */
@@ -64,11 +65,17 @@ Singleton {
     function sourceFor(name: string): string {
         if (!root.enabled) return ""
         const n = String(name ?? "")
-        const target = n.startsWith("candy:") ? "@" + n.slice(6) : (root.materialMap[n] ?? "")
+        const target = n.startsWith("candy:") ? "@" + n.slice(6).split("/")[0] : (root.materialMap[n] ?? "")
         if (target.startsWith("@")) {
             const file = root.files[target.slice(1)]
             return file ? `file://${root.dir}/${file}` : ""
         }
         return target.length > 0 ? `file://${root.candyRoot}/${target}` : ""
+    }
+
+    /** The font glyph for a name: "candy:<id>/<material name>" gives the material name. */
+    function materialName(name: string): string {
+        const n = String(name ?? "")
+        return n.startsWith("candy:") ? (n.split("/")[1] ?? "") : n
     }
 }
