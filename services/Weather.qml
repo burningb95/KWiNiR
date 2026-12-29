@@ -481,7 +481,7 @@ Singleton {
 
     // Resolve location: manual coords > manual city > GPS > IP auto-detect
     function resolveLocation(): void {
-        if (gpsLocator.running || ipLocator.running || fallbackLocator.running
+        if (gpsLocator.running || ipLocator.running
                 || forwardGeocoder.running || reverseGeocoder.running || fetcher.running) {
             return;
         }
@@ -526,7 +526,7 @@ Singleton {
         getLocation();
     }
 
-    // Step 1: Get location from IP (primary method)
+    // Step 1: Get location from IP
     function getLocation(): void {
         if (ipLocator.running) return;
         console.info("[Weather] Getting location from IP...");
@@ -556,7 +556,7 @@ Singleton {
     }
 
     function hasRunningRequests(): bool {
-        return gpsLocator.running || ipLocator.running || fallbackLocator.running
+        return gpsLocator.running || ipLocator.running
             || forwardGeocoder.running || reverseGeocoder.running
             || fetcher.running || openMeteoFetcher.running;
     }
@@ -861,53 +861,17 @@ Singleton {
         }
     }
 
-    // IP geolocation (ip-api.com - accurate)
+    // IP geolocation (ipwho.is). KWin port: upstream asked ip-api.com first, over plain HTTP
+    // (it has no free HTTPS), so anyone on the path could read or change the reply.
     Process {
         id: ipLocator
-        command: ["/usr/bin/curl", "-s", "--max-time", "10", "http://ip-api.com/json/?fields=lat,lon,city,regionName,countryCode"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                if (text.length === 0) {
-                    console.warn("[Weather] IP location empty, trying fallback");
-                    fallbackLocator.running = true;
-                    return;
-                }
-                try {
-                    const data = JSON.parse(text);
-                    if (data.lat && data.lon) {
-                        root.location = {
-                            valid: true,
-                            lat: data.lat,
-                            lon: data.lon,
-                            name: data.city + (data.regionName ? `, ${data.regionName}` : ""),
-                            countryCode: String(data.countryCode ?? "").toLowerCase()
-                        };
-                        console.info("[Weather] Location:", root.redactedLogLocationName(root.location.name));
-                        root.fetchWeather();
-                    } else {
-                        fallbackLocator.running = true;
-                    }
-                } catch (e) {
-                    console.error("[Weather] IP location error:", e.message);
-                    fallbackLocator.running = true;
-                }
-            }
-        }
-        onExited: (code) => {
-            if (code !== 0) {
-                console.warn("[Weather] IP location failed, trying fallback");
-                fallbackLocator.running = true;
-            }
-        }
-    }
-
-    // Fallback: ipwho.is
-    Process {
-        id: fallbackLocator
         command: ["/usr/bin/curl", "-s", "--max-time", "10", "https://ipwho.is/"]
         stdout: StdioCollector {
             onStreamFinished: {
-                if (text.length === 0) return;
+                if (text.length === 0) {
+                    if (!root.location.valid) retryTimer.start();
+                    return;
+                }
                 try {
                     const data = JSON.parse(text);
                     if (data.latitude && data.longitude) {
@@ -915,22 +879,23 @@ Singleton {
                             valid: true,
                             lat: data.latitude,
                             lon: data.longitude,
-                            name: data.city + (data.region ? `, ${data.region}` : "")
+                            name: data.city + (data.region ? `, ${data.region}` : ""),
+                            countryCode: String(data.country_code ?? "").toLowerCase()
                         };
-                        console.info("[Weather] Location (fallback):", root.location.name);
+                        console.info("[Weather] Location:", root.redactedLogLocationName(root.location.name));
                         root.fetchWeather();
                     } else {
-                        // Both methods failed, schedule retry
+                        // Lookup failed, schedule retry
                         retryTimer.start();
                     }
                 } catch (e) {
-                    console.error("[Weather] Fallback location error:", e.message);
+                    console.error("[Weather] IP location error:", e.message);
                     retryTimer.start();
                 }
             }
         }
         onExited: (code) => {
-            // If fallback also fails, schedule retry
+            // If the lookup fails, schedule retry
             if (code !== 0 && !root.location.valid) {
                 retryTimer.start();
             }
