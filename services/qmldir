@@ -28,6 +28,7 @@ singleton MprisController 1.0 MprisController.qml
 singleton Network 1.0 Network.qml
 singleton NiriService 1.0 NiriService.qml
 singleton Notepad 1.0 Notepad.qml
+singleton QuickNotes 1.0 QuickNotes.qml
 singleton Notifications 1.0 Notifications.qml
 singleton RecorderStatus 1.0 RecorderStatus.qml
 singleton ResourceUsage 1.0 ResourceUsage.qml

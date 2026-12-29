@@ -3,7 +3,6 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import Quickshell
-import Quickshell.Io
 import Quickshell.Widgets
 import qs
 import qs.modules.common
@@ -18,53 +17,26 @@ import "root:"
  *     otherwise a fresh blank note (one blank "compose" slot is kept while there
  *     is room);
  *   - notes save as you type (debounced), blank unpinned notes are never stored.
- * Stored in <state>/quicknotes.json, separate from the shared Notepad service.
+ * The notes themselves live in services/QuickNotes.qml, shared by every monitor's sidebar;
+ * this widget only knows which one it shows.
  */
 Item {
     id: root
     implicitHeight: card.implicitHeight
 
-    readonly property int maxNotes: 5
-    readonly property string storePath: `${Directories.stateUserPath}/quicknotes.json`
-
-    property var notes: []          // [{ text, pinned, updated }]
+    readonly property int maxNotes: QuickNotes.maxNotes
+    readonly property var notes: QuickNotes.notes
+    readonly property bool loaded: QuickNotes.loaded
     property int index: 0
-    property bool loaded: false
     property bool _settingText: false
     readonly property var current: notes[index] ?? ({ text: "", pinned: false })
     readonly property bool currentIsBlank: (current.text ?? "") === "" && !current.pinned
 
-    function _pinnedCount(list): int {
-        let n = 0
-        while (n < list.length && list[n].pinned) n++
-        return n
-    }
-
-    // Pinned first (stable), at most maxNotes, exactly one blank compose slot while there's room.
-    function _normalized(list): var {
-        const pinned = list.filter(n => n.pinned)
-        let seenBlank = false
-        const rest = list.filter(n => {
-            if (n.pinned) return false
-            if ((n.text ?? "") !== "") return true
-            if (seenBlank) return false   // erased notes don't pile up as extra blanks
-            seenBlank = true
-            return true
-        })
-        let out = pinned.concat(rest).slice(0, root.maxNotes)
-        const hasBlank = out.some(n => !n.pinned && (n.text ?? "") === "")
-        if (!hasBlank && out.length < root.maxNotes) {
-            const pc = root._pinnedCount(out)
-            out.splice(pc, 0, { text: "", pinned: false, updated: Date.now() })
-        }
-        return out
-    }
-
     // What opening the sidebar lands on: first pinned note, else the blank note,
     // else (all 5 used) the most recently edited one.
     function resetView(): void {
-        root.notes = root._normalized(root.notes)
-        if (root._pinnedCount(root.notes) > 0) {
+        QuickNotes.notes = QuickNotes.normalized(root.notes)
+        if (QuickNotes.pinnedCount(root.notes) > 0) {
             root.index = 0
         } else {
             const blank = root.notes.findIndex(n => !n.pinned && (n.text ?? "") === "")
@@ -97,8 +69,8 @@ Item {
         const list = root.notes.slice()
         if (root.index < 0 || root.index >= list.length) return
         list[root.index] = Object.assign({}, list[root.index], { text: text, updated: Date.now() })
-        root.notes = list
-        saveTimer.restart()
+        QuickNotes.notes = list
+        QuickNotes.saveSoon()
     }
 
     function togglePin(): void {
@@ -106,16 +78,16 @@ Item {
         const note = Object.assign({}, list[root.index], { pinned: !list[root.index].pinned })
         list.splice(root.index, 1)
         // Pinning moves the note to the front; unpinning puts it right after the pinned block.
-        const at = note.pinned ? 0 : root._pinnedCount(list)
+        const at = note.pinned ? 0 : QuickNotes.pinnedCount(list)
         list.splice(at, 0, note)
-        root.notes = root._normalized(list)
+        QuickNotes.notes = QuickNotes.normalized(list)
         root.index = Math.max(0, root.notes.indexOf(note))
         root._showCurrent()
-        root.save()
+        QuickNotes.save()
     }
 
     function newNote(): void {
-        root.notes = root._normalized(root.notes)
+        QuickNotes.notes = QuickNotes.normalized(root.notes)
         const blank = root.notes.findIndex(n => !n.pinned && (n.text ?? "") === "")
         if (blank < 0) return // all 5 used
         root.index = blank
@@ -126,28 +98,19 @@ Item {
     function deleteCurrent(): void {
         const list = root.notes.slice()
         list.splice(root.index, 1)
-        root.notes = root._normalized(list)
+        QuickNotes.notes = QuickNotes.normalized(list)
         root.index = Math.max(0, Math.min(root.index, root.notes.length - 1))
         root._showCurrent()
-        root.save()
+        QuickNotes.save()
     }
 
     // Ctrl+Enter: save now and leave the editor (the original Quick Note's shortcut).
     property bool justSaved: false
     function finish(): void {
-        root.save()
+        QuickNotes.save()
         textArea.focus = false
         root.justSaved = true
         savedFlash.restart()
-    }
-
-    function save(): void {
-        if (!root.loaded) return
-        saveTimer.stop()
-        const stored = root.notes
-            .filter(n => n.pinned || (n.text ?? "") !== "")
-            .map(n => ({ text: n.text ?? "", pinned: !!n.pinned, updated: n.updated ?? 0 }))
-        store.setText(JSON.stringify({ version: 1, notes: stored }, null, 2))
     }
 
     Timer {
@@ -156,36 +119,9 @@ Item {
         onTriggered: root.justSaved = false
     }
 
-    Timer {
-        id: saveTimer
-        interval: 500
-        onTriggered: root.save()
-    }
-
-    FileView {
-        id: store
-        path: Qt.resolvedUrl(root.storePath)
-        printErrors: false
-        onLoaded: {
-            let list = []
-            try {
-                const data = JSON.parse(store.text())
-                list = Array.isArray(data?.notes) ? data.notes : []
-            } catch (e) {
-                console.warn("[QuickNote] unreadable quicknotes.json, starting empty:", e.message)
-            }
-            root.notes = list
-                .filter(n => n && typeof n === "object")
-                .map(n => ({ text: String(n.text ?? ""), pinned: !!n.pinned, updated: Number(n.updated) || 0 }))
-            root.loaded = true
-            root.resetView()
-        }
-        onLoadFailed: error => {
-            root.notes = []
-            root.loaded = true
-            root.resetView()
-        }
-    }
+    // Notes loaded before or after this widget was created
+    onLoadedChanged: if (root.loaded) root.resetView()
+    Component.onCompleted: if (root.loaded) root.resetView()
 
     Connections {
         target: GlobalStates
@@ -194,12 +130,10 @@ Item {
                 if (root.loaded) root.resetView()
             } else {
                 textArea.focus = false
-                root.save()
+                QuickNotes.save()
             }
         }
     }
-
-    Component.onDestruction: if (saveTimer.running) root.save()
 
     component NoteButton: RippleButton {
         id: nb

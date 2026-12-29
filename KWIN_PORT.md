@@ -453,7 +453,7 @@ All in `modules/sidebarLeft/`; the Widgets tab is `WidgetsView.qml` (header + sc
 | **Edit mode** (Edit/Done under the items) | same, `arranging` | writes the keys above; ✕ hides, size chip cycles, drag anywhere, Add tray |
 | Settings UI for the above | `modules/settings/InterfaceConfig.qml` › Widgets › *Sizes & spacing* | — |
 | Controls card (toggles | actions) | `widgets/ControlsCard.qml` | `controlsCard.show*` (EasyEffects, Caffeine added; Network/Bluetooth hidden by him) |
-| Quick note: 5 notes, pin, ‹ ›, fresh note on open, Ctrl+Enter | `widgets/QuickNote.qml` | own store `~/.local/state/quickshell/user/quicknotes.json` (not the Notepad service) |
+| Quick note: 5 notes, pin, ‹ ›, fresh note on open, Ctrl+Enter | `widgets/QuickNote.qml`, `services/QuickNotes.qml` (one store for every monitor's sidebar) | own file `~/.local/state/quickshell/user/quicknotes.json` (not the Notepad service) |
 | Fast wheel scrolling | `WidgetsView.qml` + iNiR `StyledFlickable`/`StyledListView` | `interactions.scrolling.fasterTouchpadScroll: true`, `mouseScrollFactor` 120 |
 | Controls card: "on" plate for toggles; Night light right-click → Eye protection dialog | `ControlsCard.qml` (`Toggle` sets `toggled`); `GlobalStates.requestNightLightDialog`, taken by `SidebarRightContent`/`CompactSidebarRightContent` on the matching output | — |
 
